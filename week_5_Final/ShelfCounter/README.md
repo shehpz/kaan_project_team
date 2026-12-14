@@ -1,6 +1,6 @@
 # Smart Vision Monitor — Shelf Counter
 
-A desktop computer-vision application built with **Python**, **Tkinter**, **OpenCV**, **Ultralytics YOLO**, **Pillow**, and **NumPy**. It monitors a shelf region from a video file or live webcam, counts target items (`bottle`, `cup`, `wine glass`, `bowl`), warns when stock drops below a user-defined threshold, plots counts over time, and records exportable events.
+A desktop computer-vision application built with **Python**, **Tkinter**, **OpenCV**, **Ultralytics YOLO**, and **Pillow**. It processes a video file or live webcam, counts target items (`bottle`, `cup`, `wine glass`, `bowl`), warns when stock drops below a user-defined threshold, plots counts over time, and records exportable events.
 
 ---
 
@@ -12,12 +12,11 @@ A desktop computer-vision application built with **Python**, **Tkinter**, **Open
   - `opencv-python`
   - `ultralytics`
   - `pillow`
-  - `numpy`
   - Python standard library (`tkinter`, `threading`, `queue`, `csv`, `json`, `collections`, `datetime`, `pathlib`)
 
 ### Installation
 ```bash
-pip install opencv-python ultralytics pillow numpy
+pip install opencv-python ultralytics pillow
 ```
 
 ### Running the App
@@ -29,8 +28,8 @@ python main.py
 ### Project Structure
 - `main.py` — Application entry point
 - `app.py` — Main Tkinter window, settings/controls, and `after()` polling
-- `pipeline.py` — Threaded video/webcam capture, bounded queues, YOLO inference, and OpenCV ROI check
-- `video_view.py` — Pillow frame rendering and mouse-drag ROI canvas
+- `pipeline.py` — Threaded video/webcam capture, bounded queues, and YOLO inference
+- `video_view.py` — Pillow frame rendering
 - `stats_panel.py` — Live count-over-time Tkinter Canvas chart
 - `event_log.py` — Live event table and CSV/JSON export
 - `config.py` — Model path lookup, JSON settings I/O, and CSV event export
@@ -40,10 +39,9 @@ The application automatically searches for a local `yolo11n.pt` weights file in 
 ### Quick Usage Guide
 1. Choose **Video File** (click **Browse...**) or **Webcam** (select **Cam ID**).
 2. Click **Start** to launch the capture and YOLO detection threads.
-3. Define the **Shelf ROI** either by **clicking and dragging** directly on the video preview, or by typing `X1, Y1, X2, Y2` and clicking **Apply ROI**. Click **Clear ROI** to monitor the entire frame.
-4. Adjust **Min Items**, **Confidence**, **Classes**, or **Frame Skip** live without restarting.
-5. Monitor the **Statistics** chart and **Live Event Log**, and export events via **Export CSV** or **Export JSON**.
-6. Save or restore your configuration using **Save JSON** / **Load JSON** (also auto-loaded from `settings.json` on startup).
+3. Adjust **Min Items**, **Confidence**, **Classes**, or **Frame Skip** live without restarting.
+4. Monitor the **Statistics** chart and **Live Event Log**, and export events via **Export CSV** or **Export JSON**.
+5. Save or restore your configuration using **Save JSON** / **Load JSON** (also auto-loaded from `settings.json` on startup).
 
 ---
 
@@ -58,8 +56,8 @@ Only the **main thread** interacts with Tkinter widgets. Frame capture and YOLO 
 |                           |                                          |                               |
 | - Opens Video / Webcam    |                                          | - Reads live config (Lock)    |
 | - Respects Pause & Stop   |                                          | - Runs YOLO inference         |
-| - Optional Frame Skip     |                                          | - OpenCV pointPolygonTest ROI |
-+---------------------------+                                          | - Draws boxes, ROI & HUD      |
+| - Optional Frame Skip     |                                          | - Draws boxes and HUD         |
++---------------------------+                                          | - Computes rolling FPS        |
               |                                                        | - Computes rolling FPS        |
               |                                                        +-------------------------------+
               |                                                                 |            |
@@ -71,8 +69,7 @@ Only the **main thread** interacts with Tkinter widgets. Frame capture and YOLO 
      |                                                                                                 |
      |  - Polls display_queue & status_queue via root.after(30, poll_worker_queues)                    |
      |  - Converts RGB numpy frame -> Pillow Image -> ImageTk.PhotoImage on tk.Canvas                  |
-     |  - Maps mouse drag coordinates back to original video pixels for Shelf ROI                      |
-     |  - Updates FPS, counts, non-blocking warning banner, count-over-time chart, and Event Log       |
+     |  - Updates FPS, counts, warning banner, count-over-time chart, and Event Log                  |
      |  - Handles Start / Pause / Stop / Close cleanly with threading.Event & thread.join(timeout=2)   |
      +-------------------------------------------------------------------------------------------------+
 ```
@@ -91,10 +88,9 @@ Only the **main thread** interacts with Tkinter widgets. Frame capture and YOLO 
 
 ## 3. Features Implemented (Total: ★★★★)
 
-- **Core Smart Rule (OpenCV Geometry):** Shelf ROI rectangle checked per detection center `(cx, cy)` using `cv2.pointPolygonTest`. Visualized with a shaded green/red polygon overlay (`cv2.fillPoly`, `cv2.addWeighted`, `cv2.polylines`). Supports both mouse click-drag on video and manual `X1, Y1, X2, Y2` entry.
 - **F1 (★) — Live Confidence Slider & Class Filter:** Confidence threshold (`0.10–0.95`) and target classes (`bottle`, `cup`, `wine glass`, `bowl`) are stored behind a `threading.Lock` and applied on the next frame without restarting the pipeline.
-- **F2 (★) — JSON Settings Persistence:** Saves and loads source mode, video path, camera index, confidence, selected classes, minimum threshold, frame skip, and ROI coordinates to/from JSON (`settings.json`).
-- **F3 (★★) — Live Statistics Panel:** Pure Tkinter `Canvas` time-series plot showing recent shelf item counts, a dashed red threshold line, and live `Current / Min / Max / Avg` summary metrics.
+- **F2 (★) — JSON Settings Persistence:** Saves and loads source mode, video path, camera index, confidence, selected classes, minimum threshold, and frame skip to/from JSON (`settings.json`).
+- **F3 (★★) — Live Statistics Panel:** Pure Tkinter `Canvas` time-series plot showing recent item counts, a dashed red threshold line, and live `Current / Min / Max / Avg` summary metrics.
 
 ---
 
@@ -103,5 +99,4 @@ Only the **main thread** interacts with Tkinter widgets. Frame capture and YOLO 
 - **Occlusion & Dense Shelves:** Standard YOLO object detection counts visible items per frame; bottles hidden directly behind front-row bottles cannot be counted.
 - **Lighting & Reflections:** Strong glare on glass bottles or very dim lighting can reduce detection confidence and require lowering the confidence slider.
 - **CPU Performance:** Running YOLO on CPU without a GPU yields lower FPS on high-resolution videos. Increasing **Frame Skip** (e.g., to `2` or `3`) improves responsiveness at the cost of temporal granularity.
-- **Rectangular ROI Only:** The current UI defines the shelf zone as an axis-aligned rectangle `(X1, Y1, X2, Y2)`. Slanted or multi-shelf polygons would require multi-point polygon selection.
 - **Fixed COCO Classes:** Uses pretrained `yolo11n.pt` COCO classes (`bottle`, `cup`, `wine glass`, `bowl`). Non-COCO retail items (e.g., boxed products) would require a custom-trained model.

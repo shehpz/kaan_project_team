@@ -1,0 +1,12 @@
+{
+  "source_mode": "video",
+  "video_path": "C:/Users/PC/Desktop/kaan_project_team/week_5_Final/ShelfCounter/test_video.mp4",
+  "camera_index": 0,
+  "confidence": 0.35,
+  "selected_classes": [
+    "bottle",
+    "cup"
+  ],
+  "min_threshold": 8,
+  "frame_skip": 1
+}

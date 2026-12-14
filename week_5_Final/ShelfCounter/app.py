@@ -37,10 +37,9 @@ class ShelfCounterApp:
         self.min_threshold_var = tk.IntVar(value=6)
         self.frame_skip_var = tk.IntVar(value=1)
         self.class_vars = {c: tk.BooleanVar(value=(c in ("bottle", "cup"))) for c in DEFAULT_CLASSES}
-        self.roi_vars = [tk.StringVar() for _ in range(4)]
 
         self.fps_var = tk.StringVar(value="FPS: 0.0")
-        self.shelf_count_var = tk.StringVar(value="Shelf Items: 0")
+        self.item_count_var = tk.StringVar(value="Items: 0")
         self.total_count_var = tk.StringVar(value="Frame Detections: 0")
         self.alert_var = tk.StringVar(value="Status: Ready")
         self.status_var = tk.StringVar(value="Select a video file or webcam, then click Start.")
@@ -91,7 +90,7 @@ class ShelfCounterApp:
 
         metrics = ttk.Frame(left)
         metrics.pack(fill="x", pady=(0, 6))
-        ttk.Label(metrics, textvariable=self.shelf_count_var, font=("Segoe UI", 12, "bold")).pack(side="left", padx=(0, 14))
+        ttk.Label(metrics, textvariable=self.item_count_var, font=("Segoe UI", 12, "bold")).pack(side="left", padx=(0, 14))
         ttk.Label(metrics, textvariable=self.total_count_var, font=("Segoe UI", 10)).pack(side="left", padx=(0, 14))
         ttk.Label(metrics, textvariable=self.fps_var, font=("Segoe UI", 10, "bold")).pack(side="left")
 
@@ -101,19 +100,13 @@ class ShelfCounterApp:
         )
         self.alert_label.pack(side="right")
 
-        self.video_view = VideoView(left, on_roi_selected=self._on_roi_dragged)
+        self.video_view = VideoView(left)
         self.video_view.pack(fill="both", expand=True)
 
-        roi_bar = ttk.LabelFrame(left, text="Shelf Region (ROI) & Threshold", padding=8)
-        roi_bar.pack(fill="x", pady=(8, 0))
-        for label, var in zip(("X1:", "Y1:", "X2:", "Y2:"), self.roi_vars):
-            ttk.Label(roi_bar, text=label).pack(side="left", padx=(0, 2))
-            ttk.Entry(roi_bar, textvariable=var, width=6).pack(side="left", padx=(0, 8))
-        ttk.Button(roi_bar, text="Apply ROI", command=self.apply_roi_entries).pack(side="left", padx=3)
-        ttk.Button(roi_bar, text="Clear ROI", command=self.clear_roi).pack(side="left", padx=3)
-        ttk.Separator(roi_bar, orient="vertical").pack(side="left", fill="y", padx=10)
-        ttk.Label(roi_bar, text="Min Items:").pack(side="left", padx=(0, 4))
-        min_spin = ttk.Spinbox(roi_bar, from_=1, to=100, width=5, textvariable=self.min_threshold_var, command=self.sync_config)
+        threshold_bar = ttk.LabelFrame(left, text="Minimum Item Threshold", padding=8)
+        threshold_bar.pack(fill="x", pady=(8, 0))
+        ttk.Label(threshold_bar, text="Min Items:").pack(side="left", padx=(0, 4))
+        min_spin = ttk.Spinbox(threshold_bar, from_=1, to=100, width=5, textvariable=self.min_threshold_var, command=self.sync_config)
         min_spin.pack(side="left")
         min_spin.bind("<FocusOut>", lambda _e: self.sync_config())
         min_spin.bind("<Return>", lambda _e: self.sync_config())
@@ -164,10 +157,6 @@ class ShelfCounterApp:
         self.confidence_label_var.set(f"{float(self.confidence_var.get()):.2f}")
         self.sync_config()
 
-    def _on_roi_dragged(self, box):
-        self.set_roi_box(box)
-        self.status_var.set(f"Shelf ROI drawn: {box}")
-
     def sync_config(self):
         try:
             min_th = max(1, int(self.min_threshold_var.get()))
@@ -188,32 +177,6 @@ class ShelfCounterApp:
 
     def record_event(self, event_type, count, details):
         self.event_log.add(event_type, count, self.pipeline.get_config()["min_threshold"], details)
-
-    def set_roi_box(self, roi_box, log_event=True):
-        self.pipeline.update_config(roi_box=roi_box)
-        vals = ("", "", "", "") if roi_box is None else tuple(str(v) for v in roi_box)
-        for var, val in zip(self.roi_vars, vals):
-            var.set(val)
-        if log_event:
-            self.record_event("ROI_CLEARED" if roi_box is None else "ROI_UPDATED", "", "Full frame active" if roi_box is None else f"ROI {roi_box}")
-
-    def apply_roi_entries(self):
-        try:
-            x1, y1, x2, y2 = (int(v.get().strip()) for v in self.roi_vars)
-        except ValueError:
-            messagebox.showwarning("Invalid ROI", "Enter integers for X1, Y1, X2, Y2.")
-            return
-        left, right = sorted((max(0, x1), max(0, x2)))
-        top, bottom = sorted((max(0, y1), max(0, y2)))
-        if right - left < 10 or bottom - top < 10:
-            messagebox.showwarning("ROI too small", "Shelf ROI must be at least 10x10 px.")
-            return
-        self.set_roi_box((left, top, right, bottom))
-        self.status_var.set(f"Shelf ROI applied: ({left}, {top}) - ({right}, {bottom})")
-
-    def clear_roi(self):
-        self.set_roi_box(None)
-        self.status_var.set("Shelf ROI cleared.")
 
     def browse_video(self):
         path = filedialog.askopenfilename(
@@ -241,7 +204,6 @@ class ShelfCounterApp:
             "selected_classes": sorted(cfg["selected_classes"]),
             "min_threshold": cfg["min_threshold"],
             "frame_skip": cfg["frame_skip"],
-            "roi_box": list(cfg["roi_box"]) if cfg["roi_box"] else None,
         })
 
     def load_settings(self, filepath, silent=False):
@@ -269,8 +231,6 @@ class ShelfCounterApp:
             var.set(name in saved_cls)
         self.min_threshold_var.set(max(1, int(data.get("min_threshold", 6))))
         self.frame_skip_var.set(max(1, min(5, int(data.get("frame_skip", 1)))))
-        roi = data.get("roi_box")
-        self.set_roi_box(tuple(int(v) for v in roi) if isinstance(roi, list) and len(roi) == 4 else None, log_event=False)
         self._on_source_mode()
         self.sync_config()
         if not silent:
@@ -350,7 +310,7 @@ class ShelfCounterApp:
         self.pipeline.stop()
         self.pause_btn.configure(text="Pause")
         self.fps_var.set("FPS: 0.0")
-        self.shelf_count_var.set("Shelf Items: 0")
+        self.item_count_var.set("Items: 0")
         self.total_count_var.set("Frame Detections: 0")
         self.alert_var.set("Status: Stopped")
         self.alert_label.configure(bg="#e5e7eb", fg="#111827")
@@ -400,30 +360,30 @@ class ShelfCounterApp:
         self.poll_after_id = self.root.after(30, self.poll_worker_queues)
 
     def _handle_frame(self, payload):
-        _, rgb, fw, fh, shelf_cnt, total_cnt, fps, low_stock, min_th = payload
+        _, rgb, fw, fh, item_count, total_count, fps, low_stock, min_th = payload
         self.video_view.render_rgb(rgb, fw, fh)
         self.fps_var.set(f"FPS: {fps:.1f}")
-        self.shelf_count_var.set(f"Shelf Items: {shelf_cnt}")
-        self.total_count_var.set(f"Frame Detections: {total_cnt}")
+        self.item_count_var.set(f"Items: {item_count}")
+        self.total_count_var.set(f"Frame Detections: {total_count}")
 
         if low_stock:
-            self.alert_var.set(f"LOW STOCK: {shelf_cnt} < {min_th}")
+            self.alert_var.set(f"LOW STOCK: {item_count} < {min_th}")
             self.alert_label.configure(bg="#fee2e2", fg="#b91c1c")
             self.low_streak += 1
             self.ok_streak = 0
             if not self.low_stock_active and self.low_streak >= self.debounce_frames:
                 self.low_stock_active = True
-                self.record_event("LOW_STOCK", shelf_cnt, f"Count {shelf_cnt} below min {min_th}")
+                self.record_event("LOW_STOCK", item_count, f"Count {item_count} below min {min_th}")
         else:
-            self.alert_var.set(f"STOCK OK: {shelf_cnt} / {min_th}")
+            self.alert_var.set(f"STOCK OK: {item_count} / {min_th}")
             self.alert_label.configure(bg="#dcfce7", fg="#166534")
             self.ok_streak += 1
             self.low_streak = 0
             if self.low_stock_active and self.ok_streak >= self.debounce_frames:
                 self.low_stock_active = False
-                self.record_event("STOCK_RESTORED", shelf_cnt, f"Count recovered to {shelf_cnt}")
+                self.record_event("STOCK_RESTORED", item_count, f"Count recovered to {item_count}")
 
-        self.stats_panel.push(shelf_cnt, min_th)
+        self.stats_panel.push(item_count, min_th)
 
     def close(self):
         self.stop_pipeline(log_stop=False)

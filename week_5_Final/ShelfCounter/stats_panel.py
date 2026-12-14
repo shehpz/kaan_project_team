@@ -5,7 +5,7 @@ from tkinter import ttk
 
 class StatsPanel(ttk.LabelFrame):
     def __init__(self, parent, max_points=120):
-        super().__init__(parent, text="Statistics: Shelf Count Over Time", padding=8)
+        super().__init__(parent, text="Statistics: Item Count Over Time", padding=8)
         self.history = deque(maxlen=max_points)
         self.threshold = 6
         self.summary_var = tk.StringVar(value="Cur: 0 | Min: 0 | Max: 0 | Avg: 0.0")
