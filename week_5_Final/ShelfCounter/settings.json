@@ -5,7 +5,9 @@
   "confidence": 0.35,
   "selected_classes": [
     "bottle",
-    "cup"
+    "bowl",
+    "cup",
+    "wine glass"
   ],
   "min_threshold": 8,
   "frame_skip": 1

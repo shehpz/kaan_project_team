@@ -1,0 +1,13 @@
+timestamp,event_type,count,threshold,details
+2026-12-15 02:34:25,SESSION_STARTED,,8,Source: test_video.mp4
+2026-12-15 02:34:27,LOW_STOCK,6,8,Count 6 below min 8
+2026-12-15 02:34:37,SOURCE_ENDED,,8,Reached end of video.
+2026-12-15 02:35:02,SESSION_STARTED,,8,Source: test_video.mp4
+2026-12-15 02:35:08,LOW_STOCK,7,8,Count 7 below min 8
+2026-12-15 02:35:13,SOURCE_ENDED,,8,Reached end of video.
+2026-12-15 02:35:15,SESSION_STARTED,,8,Source: test_video.mp4
+2026-12-15 02:35:21,LOW_STOCK,7,8,Count 7 below min 8
+2026-12-15 02:35:26,SOURCE_ENDED,,8,Reached end of video.
+2026-12-15 02:35:29,SESSION_STARTED,,8,Source: test_video.mp4
+2026-12-15 02:35:33,LOW_STOCK,8,9,Count 8 below min 9
+2026-12-15 02:35:41,SOURCE_ENDED,,8,Reached end of video.

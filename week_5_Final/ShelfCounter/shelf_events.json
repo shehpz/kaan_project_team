@@ -1,1 +1,86 @@
-[]
+[
+  {
+    "timestamp": "2026-12-15 02:34:25",
+    "event_type": "SESSION_STARTED",
+    "count": "",
+    "threshold": 8,
+    "details": "Source: test_video.mp4"
+  },
+  {
+    "timestamp": "2026-12-15 02:34:27",
+    "event_type": "LOW_STOCK",
+    "count": 6,
+    "threshold": 8,
+    "details": "Count 6 below min 8"
+  },
+  {
+    "timestamp": "2026-12-15 02:34:37",
+    "event_type": "SOURCE_ENDED",
+    "count": "",
+    "threshold": 8,
+    "details": "Reached end of video."
+  },
+  {
+    "timestamp": "2026-12-15 02:35:02",
+    "event_type": "SESSION_STARTED",
+    "count": "",
+    "threshold": 8,
+    "details": "Source: test_video.mp4"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:08",
+    "event_type": "LOW_STOCK",
+    "count": 7,
+    "threshold": 8,
+    "details": "Count 7 below min 8"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:13",
+    "event_type": "SOURCE_ENDED",
+    "count": "",
+    "threshold": 8,
+    "details": "Reached end of video."
+  },
+  {
+    "timestamp": "2026-12-15 02:35:15",
+    "event_type": "SESSION_STARTED",
+    "count": "",
+    "threshold": 8,
+    "details": "Source: test_video.mp4"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:21",
+    "event_type": "LOW_STOCK",
+    "count": 7,
+    "threshold": 8,
+    "details": "Count 7 below min 8"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:26",
+    "event_type": "SOURCE_ENDED",
+    "count": "",
+    "threshold": 8,
+    "details": "Reached end of video."
+  },
+  {
+    "timestamp": "2026-12-15 02:35:29",
+    "event_type": "SESSION_STARTED",
+    "count": "",
+    "threshold": 8,
+    "details": "Source: test_video.mp4"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:33",
+    "event_type": "LOW_STOCK",
+    "count": 8,
+    "threshold": 9,
+    "details": "Count 8 below min 9"
+  },
+  {
+    "timestamp": "2026-12-15 02:35:41",
+    "event_type": "SOURCE_ENDED",
+    "count": "",
+    "threshold": 8,
+    "details": "Reached end of video."
+  }
+]
