@@ -1,7 +1,9 @@
 import base64
+import queue
+import threading
+import time
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-
 import cv2 as cv
 from ultralytics import YOLO
 
@@ -10,15 +12,20 @@ class ShelfCounter:
     def __init__(self, model_path="yolo11n.pt"):
         self.model_path = model_path
         self.model = None
-        self.cap = cv.VideoCapture()
+        self.bottle_class_ids = set()
+        self.frame_queue = queue.Queue(maxsize=1)
+        self.event_queue = queue.Queue()
+        self.stop_event = threading.Event()
+        self.pause_event = threading.Event()
+        self.pause_event.set()
+        self.worker_thread = None
+        self.worker_run_id = 0
+        self.queue_poll_id = None
         self.is_playing = False
-        self.after_id = None
         self.photo = None
         self.bottle_count = 0
-        self.bottle_class_ids = set()
         self.minimum_bottle_count = 6
         self.low_count_alerted = False
-        self.video_fps = 30
 
         self.root = tk.Tk()
         self.root.title("Shelf Counter")
@@ -32,6 +39,7 @@ class ShelfCounter:
         self.count_text = tk.StringVar(value="Bottles detected: 0")
         self.warning_text = tk.StringVar()
         self.create_widgets()
+        self.queue_poll_id = self.root.after(30, self.poll_worker_queues)
 
     def create_widgets(self):
         main = ttk.Frame(self.root, padding=20)
@@ -103,140 +111,202 @@ class ShelfCounter:
         )
         if video_path:
             self.stop_video()
+            self.worker_run_id += 1
             self.video_path.set(video_path)
             self.status_text.set("Video is ready to play.")
 
     def play_video(self):
-        if self.is_playing:
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            if self.stop_event.is_set():
+                self.status_text.set("Stopping the previous video. Please wait.")
+            elif not self.is_playing:
+                self.pause_event.set()
+                self.is_playing = True
+                self.status_text.set("Video is playing and being analyzed.")
             return
 
-        if not self.cap.isOpened():
-            path = self.video_path.get().strip()
-            if not path:
-                messagebox.showwarning("No video selected", "Select a video file first.")
-                return
-
-            if not self.cap.open(path):
-                self.cap.release()
-                messagebox.showerror(
-                    "Unable to open video",
-                    "Could not open the selected file. Check the path and video format.",
-                )
-                self.status_text.set("Unable to open video.")
-                return
-
-            fps = self.cap.get(cv.CAP_PROP_FPS)
-            self.video_fps = fps if fps > 0 else 30
-
-        if self.model is None:
-            try:
-                self.model = YOLO(self.model_path)
-                self.bottle_class_ids = {
-                    class_id
-                    for class_id, name in self.model.names.items()
-                    if name.casefold() == "bottle"
-                }
-            except (FileNotFoundError, OSError, RuntimeError, ValueError) as error:
-                self.cap.release()
-                messagebox.showerror(
-                    "Unable to load model",
-                    f"An error occurred while loading the YOLO model:\n{error}",
-                )
-                self.status_text.set("Unable to load model.")
-                return
-
-        if not self.bottle_class_ids:
-            self.cap.release()
-            messagebox.showerror(
-                "Bottle class unavailable",
-                "The loaded YOLO model does not include a 'bottle' class.",
-            )
-            self.status_text.set("The model does not support bottle detection.")
+        path = self.video_path.get().strip()
+        if not path:
+            messagebox.showwarning("No video selected", "Select a video file first.")
             return
 
+        self.clear_queue(self.frame_queue)
+        self.clear_queue(self.event_queue)
+        self.worker_run_id += 1
+        run_id = self.worker_run_id
+        self.stop_event.clear()
+        self.pause_event.set()
         self.is_playing = True
         self.status_text.set("Video is playing and being analyzed.")
-        self.update_frame()
+        self.worker_thread = threading.Thread(
+            target=self.process_video,
+            args=(path, run_id),
+            name="ShelfCounterVideoWorker",
+            daemon=True,
+        )
+        self.worker_thread.start()
 
     def pause_video(self):
         if not self.is_playing:
             return
 
         self.is_playing = False
-        if self.after_id is not None:
-            self.root.after_cancel(self.after_id)
-            self.after_id = None
+        self.pause_event.clear()
         self.status_text.set("Video paused.")
 
     def stop_video(self):
         self.is_playing = False
-        if self.after_id is not None:
-            self.root.after_cancel(self.after_id)
-            self.after_id = None
-        self.cap.release()
+        self.stop_event.set()
+        self.pause_event.set()
+        self.clear_queue(self.frame_queue)
         self.bottle_count = 0
         self.count_text.set("Bottles detected: 0")
         self.warning_text.set("")
         self.low_count_alerted = False
         self.video_label.configure(image="", text="Video preview will appear here")
         self.photo = None
-        self.status_text.set("Video stopped.")
+        if self.worker_thread is not None and self.worker_thread.is_alive():
+            self.status_text.set("Stopping video...")
+        else:
+            self.status_text.set("Video stopped.")
 
-    def update_frame(self):
-        if not self.is_playing:
-            return
+    @staticmethod
+    def clear_queue(message_queue):
+        while True:
+            try:
+                message_queue.get_nowait()
+            except queue.Empty:
+                return
 
-        success, frame = self.cap.read()
-        if not success:
-            self.is_playing = False
-            self.after_id = None
-            self.cap.set(cv.CAP_PROP_POS_FRAMES, 0)
-            self.status_text.set("Video ended. Press Play to start again.")
-            return
-
+    def enqueue_latest_frame(self, frame_data):
         try:
-            result = self.model(frame, verbose=False)[0]
-            self.bottle_count = sum(
-                int(class_id) in self.bottle_class_ids
-                for class_id in result.boxes.cls.tolist()
-            )
-            frame = result.plot()
-            self.count_text.set(f"Bottles detected: {self.bottle_count}")
-            if self.bottle_count < self.minimum_bottle_count:
-                self.warning_text.set(
-                    f"WARNING: Fewer than {self.minimum_bottle_count} bottles detected."
+            self.frame_queue.put_nowait(frame_data)
+        except queue.Full:
+            try:
+                self.frame_queue.get_nowait()
+            except queue.Empty:
+                pass
+            self.frame_queue.put_nowait(frame_data)
+
+    def process_video(self, video_path, run_id):
+        capture = None
+        outcome = "finished"
+        error_message = None
+        try:
+            capture = cv.VideoCapture(video_path)
+            if not capture.isOpened():
+                raise OSError(
+                    "Could not open the selected video. Check the path and file format."
                 )
-                if not self.low_count_alerted:
-                    self.low_count_alerted = True
-                    messagebox.showwarning(
-                        "Low bottle count",
-                        f"Only {self.bottle_count} bottle(s) detected. "
-                        f"The minimum is {self.minimum_bottle_count}.",
-                    )
-            else:
-                self.warning_text.set("")
 
-            encoded_success, encoded = cv.imencode(".png", frame)
-            if not encoded_success:
-                raise cv.error("Could not encode video frame as PNG.")
-            self.photo = tk.PhotoImage(
-                data=base64.b64encode(encoded).decode("ascii")
-            )
-            self.video_label.configure(image=self.photo, text="")
-        except (cv.error, OSError, RuntimeError, ValueError, tk.TclError) as error:
+            if self.model is None:
+                self.model = YOLO(self.model_path)
+                self.bottle_class_ids = {
+                    class_id
+                    for class_id, name in self.model.names.items()
+                    if name.casefold() == "bottle"
+                }
+            if not self.bottle_class_ids:
+                raise ValueError("The loaded YOLO model does not include a 'bottle' class.")
+
+            fps = capture.get(cv.CAP_PROP_FPS)
+            frame_interval = 1.0 / (fps if fps > 0 else 30)
+
+            while not self.stop_event.is_set():
+                if not self.pause_event.wait(timeout=0.1):
+                    continue
+                if self.stop_event.is_set():
+                    break
+
+                frame_started = time.monotonic()
+                success, frame = capture.read()
+                if not success:
+                    break
+
+                result = self.model(frame, verbose=False)[0]
+                bottle_count = sum(
+                    int(class_id) in self.bottle_class_ids
+                    for class_id in result.boxes.cls.tolist()
+                )
+                encoded_success, encoded = cv.imencode(".png", result.plot())
+                if not encoded_success:
+                    raise cv.error("Could not encode video frame as PNG.")
+                if self.stop_event.is_set():
+                    break
+
+                encoded_frame = base64.b64encode(encoded).decode("ascii")
+                self.enqueue_latest_frame((run_id, encoded_frame, bottle_count))
+
+                remaining = frame_interval - (time.monotonic() - frame_started)
+                if remaining > 0 and self.stop_event.wait(remaining):
+                    break
+        except (cv.error, FileNotFoundError, OSError, RuntimeError, ValueError) as error:
+            outcome = "error"
+            error_message = str(error)
+        finally:
+            if capture is not None:
+                capture.release()
+            self.event_queue.put((run_id, outcome, error_message))
+
+    def poll_worker_queues(self):
+        latest_frame = None
+        while True:
+            try:
+                frame_data = self.frame_queue.get_nowait()
+            except queue.Empty:
+                break
+            if frame_data[0] == self.worker_run_id:
+                latest_frame = frame_data
+
+        if latest_frame is not None and not self.stop_event.is_set():
+            self.display_frame(latest_frame[1], latest_frame[2])
+
+        while True:
+            try:
+                run_id, outcome, error_message = self.event_queue.get_nowait()
+            except queue.Empty:
+                break
+            if run_id != self.worker_run_id:
+                continue
+
             self.is_playing = False
-            self.after_id = None
-            messagebox.showerror(
-                "Unable to process video", f"An error occurred while processing the video:\n{error}"
-            )
-            self.status_text.set("An error occurred while processing the video.")
-            return
+            self.worker_thread = None
+            if self.stop_event.is_set():
+                self.status_text.set("Video stopped.")
+            elif outcome == "error":
+                self.status_text.set("An error occurred while processing the video.")
+                messagebox.showerror("Unable to process video", error_message)
+            elif outcome == "finished":
+                self.status_text.set("Video ended. Press Play to start again.")
+            else:
+                self.status_text.set("Video stopped.")
 
-        delay = max(1, int(1000 / self.video_fps))
-        self.after_id = self.root.after(delay, self.update_frame)
+        self.queue_poll_id = self.root.after(30, self.poll_worker_queues)
+
+    def display_frame(self, encoded_frame, bottle_count):
+        self.photo = tk.PhotoImage(data=encoded_frame)
+        self.video_label.configure(image=self.photo, text="")
+        self.bottle_count = bottle_count
+        self.count_text.set(f"Bottles detected: {bottle_count}")
+
+        if bottle_count < self.minimum_bottle_count:
+            self.warning_text.set(
+                f"WARNING: Fewer than {self.minimum_bottle_count} bottles detected."
+            )
+            if not self.low_count_alerted:
+                self.low_count_alerted = True
+                messagebox.showwarning(
+                    "Low bottle count",
+                    f"Only {bottle_count} bottle(s) detected. "
+                    f"The minimum is {self.minimum_bottle_count}.",
+                )
+        else:
+            self.warning_text.set("")
 
     def close(self):
         self.stop_video()
+        if self.queue_poll_id is not None:
+            self.root.after_cancel(self.queue_poll_id)
         self.root.destroy()
 
     def run(self):
