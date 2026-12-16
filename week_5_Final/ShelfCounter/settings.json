@@ -1,14 +1,12 @@
 {
   "source_mode": "video",
-  "video_path": "C:/Users/PC/Desktop/kaan_project_team/week_5_Final/ShelfCounter/test_video.mp4",
+  "video_path": "C:/Users/Salih/Desktop/kaan_project_team/week_5_Final/ShelfCounter/test_video.mp4",
   "camera_index": 0,
   "confidence": 0.35,
   "selected_classes": [
     "bottle",
-    "bowl",
-    "cup",
-    "wine glass"
+    "cup"
   ],
-  "min_threshold": 8,
+  "min_threshold": 6,
   "frame_skip": 1
 }
